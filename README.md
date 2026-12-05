@@ -50,11 +50,11 @@ Lucky 7 Casino is a terminal-based casino game written in VB.NET. Walk around an
 
 1. Clone the repo:
    ```bash
-   git clone <your-repo-url>
+   git clone https://github.com/Franxtux/Lucky7.git
    ```
 2. Go into the project folder:
    ```bash
-   cd <project-folder>
+   cd Lucky7
    ```
 3. Run it:
    ```bash
