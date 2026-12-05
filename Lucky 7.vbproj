@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <RootNamespace>Lucky_7</RootNamespace>
+        <AssemblyName>Lucky7</AssemblyName>
+        <TargetFramework>net7.0</TargetFramework>
+    </PropertyGroup>
+
+</Project>
