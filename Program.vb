@@ -29,6 +29,8 @@ Module Program
         Public Property BestWin As Integer
         Public Property CurrentStreak As Integer
         Public Property BestStreak As Integer
+        Public Property TopWins As List(Of Integer) = New List(Of Integer)
+        Public Property LastPlayedDate As String = ""
     End Class
 
     Private Class MachineSpot
@@ -45,17 +47,22 @@ Module Program
         End Try
 
         Dim stats = LoadStats()
+        Dim gotDailyBonus = ApplyDailyBonus(stats)
 
         TryClearScreen()
         PrintTitleScreen()
         Console.WriteLine()
+        If gotDailyBonus Then
+            WithColor(ConsoleColor.Green, Sub() Console.WriteLine("Welcome back! Daily bonus: +20 credits."))
+            Console.WriteLine()
+        End If
         Console.WriteLine($"Welcome to the casino floor! Balance: {stats.Balance} credits.")
         If stats.TotalSpins > 0 Then
             Console.WriteLine($"Lifetime: {stats.TotalSpins} spins · {stats.Jackpots} jackpot(s) · {stats.LuckySevens} lucky 7s · {stats.TripleMatches} triple matches · best streak {stats.BestStreak}.")
         End If
         Console.WriteLine()
         Console.WriteLine("Use WASD or the arrow keys to walk the floor. Walk into a machine (S) to play it.")
-        Console.WriteLine("Reach the door (D) at the bottom, or press Q at any time, to cash out and leave.")
+        Console.WriteLine("Visit the Hall of Fame (H) to see your top wins. Reach the door (D), or press Q at any time, to cash out and leave.")
         Console.WriteLine()
         Console.WriteLine("Press any key to step onto the floor...")
         PauseForKey()
@@ -92,6 +99,7 @@ Module Program
             Next
         Next
         grid(height - 1, width \ 2) = "D"c
+        grid(1, width \ 2) = "H"c
 
         machines = New List(Of MachineSpot) From {
             New MachineSpot With {.X = 4, .Y = 2, .Name = "Golden Sevens"},
@@ -141,6 +149,8 @@ Module Program
                     PlayMachine(stats, machine.Name)
                 Case "D"c
                     exploring = False
+                Case "H"c
+                    ShowHallOfFame(stats)
                 Case Else
                     px = nx
                     py = ny
@@ -165,7 +175,7 @@ Module Program
 
         Console.WriteLine()
         Console.WriteLine($"Balance: {stats.Balance} credits   Best streak: {stats.BestStreak}")
-        Console.WriteLine("Move: WASD / arrow keys   Walk into an S to play   Q or the door (D) to leave")
+        Console.WriteLine("Move: WASD / arrow keys   Walk into an S to play, H for Hall of Fame   Q or the door (D) to leave")
     End Sub
 
     Private Sub PrintMapRow(row As Char())
@@ -175,6 +185,7 @@ Module Program
                 Case "#"c : color = ConsoleColor.DarkGray
                 Case "S"c : color = ConsoleColor.Yellow
                 Case "D"c : color = ConsoleColor.Green
+                Case "H"c : color = ConsoleColor.Magenta
                 Case "@"c : color = ConsoleColor.White
                 Case Else : color = ConsoleColor.Gray
             End Select
@@ -197,6 +208,50 @@ Module Program
             End Select
         End If
         Return Console.ReadKey(True).Key
+    End Function
+
+    Private Sub ShowHallOfFame(stats As GameStats)
+        TryClearScreen()
+        WithColor(ConsoleColor.Magenta, Sub()
+                                             Console.WriteLine(" .======================================. ")
+                                             Console.WriteLine("|  " & CenterText("HALL OF FAME", 36) & "  |")
+                                             Console.WriteLine(" '======================================' ")
+                                         End Sub)
+        Console.WriteLine()
+
+        If stats.TopWins Is Nothing OrElse stats.TopWins.Count = 0 Then
+            Console.WriteLine("No big wins yet — go make some history!")
+        Else
+            For i = 0 To stats.TopWins.Count - 1
+                Console.WriteLine($"  {i + 1}. {stats.TopWins(i)} credits")
+            Next
+        End If
+
+        Console.WriteLine()
+        Console.WriteLine($"Lifetime spins: {stats.TotalSpins}   Jackpots: {stats.Jackpots}   Best streak: {stats.BestStreak}")
+        Console.WriteLine()
+        Console.WriteLine("Press any key to step away...")
+        PauseForKey()
+    End Sub
+
+    Private Function ApplyDailyBonus(stats As GameStats) As Boolean
+        Const bonus = 20
+        Dim today = DateTime.Today.ToString("yyyy-MM-dd")
+
+        If String.IsNullOrEmpty(stats.LastPlayedDate) Then
+            stats.LastPlayedDate = today
+            SaveStats(stats)
+            Return False
+        End If
+
+        If stats.LastPlayedDate <> today Then
+            stats.Balance += bonus
+            stats.LastPlayedDate = today
+            SaveStats(stats)
+            Return True
+        End If
+
+        Return False
     End Function
 
     ' ===================== Inside a slot machine =====================
@@ -387,6 +442,7 @@ Module Program
             Dim newAmount = currentAmount * 2
             stats.Balance += currentAmount
             If newAmount > stats.BestWin Then stats.BestWin = newAmount
+            RecordTopWin(stats, newAmount)
             WithColor(ConsoleColor.Green, Sub() Console.WriteLine($"Heads! You doubled it — now {newAmount} credits. Gamble again?"))
             Return newAmount
         Else
@@ -569,6 +625,7 @@ Module Program
             If stats.CurrentStreak >= 2 Then
                 WithColor(ConsoleColor.Cyan, Sub() Console.WriteLine($"Win streak: {stats.CurrentStreak} in a row!"))
             End If
+            RecordTopWin(stats, payout)
         Else
             stats.CurrentStreak = 0
         End If
@@ -576,6 +633,12 @@ Module Program
         If payout > stats.BestWin Then stats.BestWin = payout
         Return payout
     End Function
+
+    Private Sub RecordTopWin(stats As GameStats, amount As Integer)
+        If stats.TopWins Is Nothing Then stats.TopWins = New List(Of Integer)
+        stats.TopWins.Add(amount)
+        stats.TopWins = stats.TopWins.OrderByDescending(Function(v) v).Take(5).ToList()
+    End Sub
 
     Private Sub CelebrateJackpot()
         Console.WriteLine()
