@@ -31,13 +31,34 @@ Module Program
         Public Property BestStreak As Integer
         Public Property TopWins As List(Of Integer) = New List(Of Integer)
         Public Property LastPlayedDate As String = ""
+        Public Property Achievements As List(Of String) = New List(Of String)
     End Class
 
     Private Class MachineSpot
         Public Property X As Integer
         Public Property Y As Integer
         Public Property Name As String
+        Public Property MinBet As Integer = Program.MinBet
+        Public Property JackpotMult As Integer = JackpotMultiplier
+        Public Property TripleMult As Integer = TripleMultiplier
+        Public Property LuckyMult As Integer = LuckySevenMultiplier
+        Public Property IsHighRoller As Boolean = False
     End Class
+
+    Private Class AchievementDef
+        Public Property Key As String
+        Public Property Title As String
+        Public Property Description As String
+    End Class
+
+    Private ReadOnly AllAchievements As New List(Of AchievementDef) From {
+        New AchievementDef With {.Key = "first_win", .Title = "First Win", .Description = "Win any payout on a spin."},
+        New AchievementDef With {.Key = "triple_threat", .Title = "Triple Threat", .Description = "Match all three reels on any number."},
+        New AchievementDef With {.Key = "seven_heaven", .Title = "Seven Heaven", .Description = "Hit the jackpot - three 7s."},
+        New AchievementDef With {.Key = "high_roller", .Title = "High Roller", .Description = "Place a bet of 50 credits or more."},
+        New AchievementDef With {.Key = "streak_master", .Title = "Streak Master", .Description = "Reach a 5-spin win streak."},
+        New AchievementDef With {.Key = "vault_breaker", .Title = "Vault Breaker", .Description = "Hit the jackpot at The Vault."}
+    }
 
     Sub Main(args As String())
         Try
@@ -100,15 +121,21 @@ Module Program
         Next
         grid(height - 1, width \ 2) = "D"c
         grid(1, width \ 2) = "H"c
+        grid(height - 3, width \ 2) = "A"c
 
         machines = New List(Of MachineSpot) From {
             New MachineSpot With {.X = 4, .Y = 2, .Name = "Golden Sevens"},
             New MachineSpot With {.X = width - 5, .Y = 2, .Name = "Lucky Strike"},
             New MachineSpot With {.X = 4, .Y = height - 3, .Name = "Wild Reels"},
-            New MachineSpot With {.X = width - 5, .Y = height - 3, .Name = "Jackpot Alley"}
+            New MachineSpot With {.X = width - 5, .Y = height - 3, .Name = "Jackpot Alley"},
+            New MachineSpot With {
+                .X = width \ 2, .Y = 3, .Name = "The Vault",
+                .MinBet = 50, .JackpotMult = 100, .TripleMult = 20, .LuckyMult = 3,
+                .IsHighRoller = True
+            }
         }
         For Each m In machines
-            grid(m.Y, m.X) = "S"c
+            grid(m.Y, m.X) = If(m.IsHighRoller, "R"c, "S"c)
         Next
 
         Return grid
@@ -144,13 +171,15 @@ Module Program
             Select Case grid(ny, nx)
                 Case "#"c
                     ' bump into a wall - nothing happens
-                Case "S"c
+                Case "S"c, "R"c
                     Dim machine = machines.First(Function(m) m.X = nx AndAlso m.Y = ny)
-                    PlayMachine(stats, machine.Name)
+                    PlayMachine(stats, machine)
                 Case "D"c
                     exploring = False
                 Case "H"c
                     ShowHallOfFame(stats)
+                Case "A"c
+                    ShowAchievements(stats)
                 Case Else
                     px = nx
                     py = ny
@@ -174,8 +203,8 @@ Module Program
         Next
 
         Console.WriteLine()
-        Console.WriteLine($"Balance: {stats.Balance} credits   Best streak: {stats.BestStreak}")
-        Console.WriteLine("Move: WASD / arrow keys   Walk into an S to play, H for Hall of Fame   Q or the door (D) to leave")
+        Console.WriteLine($"Balance: {stats.Balance} credits   Best streak: {stats.BestStreak}   Achievements: {stats.Achievements.Count}/{AllAchievements.Count}")
+        Console.WriteLine("Move: WASD / arrow keys   S/R = machines (R is high-stakes)   H = Hall of Fame   A = Achievements   Q/door (D) = leave")
     End Sub
 
     Private Sub PrintMapRow(row As Char())
@@ -184,8 +213,10 @@ Module Program
             Select Case ch
                 Case "#"c : color = ConsoleColor.DarkGray
                 Case "S"c : color = ConsoleColor.Yellow
+                Case "R"c : color = ConsoleColor.Red
                 Case "D"c : color = ConsoleColor.Green
                 Case "H"c : color = ConsoleColor.Magenta
+                Case "A"c : color = ConsoleColor.Cyan
                 Case "@"c : color = ConsoleColor.White
                 Case Else : color = ConsoleColor.Gray
             End Select
@@ -234,6 +265,41 @@ Module Program
         PauseForKey()
     End Sub
 
+    Private Sub ShowAchievements(stats As GameStats)
+        TryClearScreen()
+        WithColor(ConsoleColor.Cyan, Sub()
+                                          Console.WriteLine(" .======================================. ")
+                                          Console.WriteLine("|  " & CenterText("ACHIEVEMENTS", 36) & "  |")
+                                          Console.WriteLine(" '======================================' ")
+                                      End Sub)
+        Console.WriteLine()
+
+        For Each def In AllAchievements
+            Dim unlocked = stats.Achievements IsNot Nothing AndAlso stats.Achievements.Contains(def.Key)
+            Dim mark = If(unlocked, "[X]", "[ ]")
+            Dim line = $"{mark} {def.Title} - {def.Description}"
+            WithColor(If(unlocked, ConsoleColor.Green, ConsoleColor.DarkGray), Sub() Console.WriteLine(line))
+        Next
+
+        Console.WriteLine()
+        Dim total = If(stats.Achievements Is Nothing, 0, stats.Achievements.Count)
+        Console.WriteLine($"{total}/{AllAchievements.Count} unlocked")
+        Console.WriteLine()
+        Console.WriteLine("Press any key to step away...")
+        PauseForKey()
+    End Sub
+
+    Private Sub UnlockAchievement(stats As GameStats, key As String)
+        If stats.Achievements Is Nothing Then stats.Achievements = New List(Of String)
+        If stats.Achievements.Contains(key) Then Return
+
+        stats.Achievements.Add(key)
+        Dim def = AllAchievements.FirstOrDefault(Function(a) a.Key = key)
+        If def IsNot Nothing Then
+            WithColor(ConsoleColor.Magenta, Sub() Console.WriteLine($"*** Achievement unlocked: {def.Title}! ***"))
+        End If
+    End Sub
+
     Private Function ApplyDailyBonus(stats As GameStats) As Boolean
         Const bonus = 20
         Dim today = DateTime.Today.ToString("yyyy-MM-dd")
@@ -256,18 +322,18 @@ Module Program
 
     ' ===================== Inside a slot machine =====================
 
-    Private Sub PlayMachine(stats As GameStats, machineName As String)
+    Private Sub PlayMachine(stats As GameStats, machine As MachineSpot)
         Dim lastPayout As Integer = 0
         Dim leaving = False
 
         While Not leaving
             TryClearScreen()
-            PrintMachineFrame(machineName)
+            PrintMachineFrame(machine)
             Console.WriteLine($"Balance: {stats.Balance} credits   Win streak: {stats.CurrentStreak} (best {stats.BestStreak})")
             Console.WriteLine()
 
-            If stats.Balance < MinBet Then
-                Console.WriteLine("You're out of credits!")
+            If stats.Balance < machine.MinBet Then
+                Console.WriteLine($"You need at least {machine.MinBet} credits to play here!")
                 Console.Write("Reset your bankroll and keep playing? (Y/N): ")
                 If ReadYesNo() Then
                     stats.Balance = StartingBalance
@@ -285,7 +351,7 @@ Module Program
 
             Select Case choice
                 Case " "c
-                    Dim bet = AskForBet(stats.Balance)
+                    Dim bet = AskForBet(stats.Balance, machine.MinBet)
                     Console.WriteLine()
                     Console.WriteLine("Press SPACE to pull the lever (or ENTER)...")
                     WaitForSpaceOrEnter()
@@ -296,7 +362,7 @@ Module Program
                     stats.TotalSpins += 1
 
                     Console.WriteLine()
-                    Dim payout = ResolveOutcome(result, bet, stats)
+                    Dim payout = ResolveOutcome(result, bet, stats, machine)
                     stats.Balance += payout
                     lastPayout = payout
 
@@ -308,7 +374,7 @@ Module Program
                     PauseForKey()
 
                 Case "A"c
-                    RunAutoplay(stats)
+                    RunAutoplay(stats, machine)
                     lastPayout = 0
                     Console.WriteLine()
                     Console.WriteLine("Press any key to continue...")
@@ -329,13 +395,16 @@ Module Program
         End While
     End Sub
 
-    Private Sub PrintMachineFrame(name As String)
-        Dim title = "~ " & name.ToUpperInvariant() & " ~"
+    Private Sub PrintMachineFrame(machine As MachineSpot)
+        Dim title = "~ " & machine.Name.ToUpperInvariant() & " ~"
         WithColor(ConsoleColor.Cyan, Sub()
                                          Console.WriteLine(" .======================================. ")
                                          Console.WriteLine("|  " & CenterText(title, 36) & "  |")
                                          Console.WriteLine(" '======================================' ")
                                      End Sub)
+        If machine.IsHighRoller Then
+            WithColor(ConsoleColor.Red, Sub() Console.WriteLine($"High stakes: {machine.MinBet}+ credit bets, bigger payouts ({machine.JackpotMult}x / {machine.TripleMult}x / {machine.LuckyMult}x)."))
+        End If
         Console.WriteLine()
     End Sub
 
@@ -377,9 +446,9 @@ Module Program
 
     ' ===================== Autoplay =====================
 
-    Private Sub RunAutoplay(stats As GameStats)
+    Private Sub RunAutoplay(stats As GameStats, machine As MachineSpot)
         Console.WriteLine()
-        Dim bet = AskForBet(stats.Balance)
+        Dim bet = AskForBet(stats.Balance, machine.MinBet)
 
         Console.Write("How many spins? (1-50, Enter for 10): ")
         Dim line = Console.ReadLine()
@@ -404,12 +473,12 @@ Module Program
             stats.Balance -= bet
             stats.TotalSpins += 1
 
-            Dim payout = ResolveOutcome(result, bet, stats)
+            Dim payout = ResolveOutcome(result, bet, stats, machine)
             stats.Balance += payout
             Console.WriteLine($"Balance: {stats.Balance} credits.")
             SaveStats(stats)
 
-            If payout >= bet * JackpotMultiplier Then
+            If payout >= bet * machine.JackpotMult Then
                 Console.WriteLine()
                 WithColor(ConsoleColor.Magenta, Sub() Console.WriteLine("Big win! Stopping autoplay so you can enjoy it."))
                 Exit While
@@ -454,19 +523,20 @@ Module Program
 
     ' ===================== Betting / input helpers =====================
 
-    Private Function AskForBet(balance As Integer) As Integer
+    Private Function AskForBet(balance As Integer, minBet As Integer) As Integer
         Dim bet As Integer = 0
         Dim valid = False
+        Dim suggested = Math.Min(Math.Max(minBet, 10), balance)
         While Not valid
-            Console.Write($"Place your bet (1-{balance}, Enter for 10): ")
+            Console.Write($"Place your bet ({minBet}-{balance}, Enter for {suggested}): ")
             Dim input = Console.ReadLine()
             If String.IsNullOrWhiteSpace(input) Then
-                bet = Math.Min(10, balance)
+                bet = suggested
                 valid = True
-            ElseIf Integer.TryParse(input, bet) AndAlso bet >= MinBet AndAlso bet <= balance Then
+            ElseIf Integer.TryParse(input, bet) AndAlso bet >= minBet AndAlso bet <= balance Then
                 valid = True
             Else
-                Console.WriteLine($"Enter a number between {MinBet} and {balance}.")
+                Console.WriteLine($"Enter a number between {minBet} and {balance}.")
             End If
         End While
         Return bet
@@ -587,28 +657,33 @@ Module Program
 
     ' ===================== Outcome resolution =====================
 
-    Private Function ResolveOutcome(values As Integer(), bet As Integer, stats As GameStats) As Integer
+    Private Function ResolveOutcome(values As Integer(), bet As Integer, stats As GameStats, machine As MachineSpot) As Integer
         Dim a = values(0)
         Dim b = values(1)
         Dim c = values(2)
         Dim payout As Integer = 0
 
+        If bet >= 50 Then UnlockAchievement(stats, "high_roller")
+
         If a = 7 AndAlso b = 7 AndAlso c = 7 Then
             stats.Jackpots += 1
             stats.CurrentDrySpell = 0
-            payout = bet * JackpotMultiplier
+            payout = bet * machine.JackpotMult
             WithColor(ConsoleColor.Magenta, Sub() Console.WriteLine($"*** JACKPOT!!! Three sevens! You win {payout} credits! ***"))
             CelebrateJackpot()
+            UnlockAchievement(stats, "seven_heaven")
+            If machine.IsHighRoller Then UnlockAchievement(stats, "vault_breaker")
         ElseIf a = b AndAlso b = c Then
             stats.TripleMatches += 1
             stats.CurrentDrySpell = 0
-            payout = bet * TripleMultiplier
+            payout = bet * machine.TripleMult
             WithColor(ConsoleColor.Green, Sub() Console.WriteLine($"You got very lucky! All three numbers match ({a}). You win {payout} credits!"))
             CelebrateTripleMatch()
+            UnlockAchievement(stats, "triple_threat")
         ElseIf a = 7 OrElse b = 7 OrElse c = 7 Then
             stats.LuckySevens += 1
             stats.CurrentDrySpell = 0
-            payout = bet * LuckySevenMultiplier
+            payout = bet * machine.LuckyMult
             WithColor(ConsoleColor.Yellow, Sub() Console.WriteLine($"You drew a lucky 7! You win {payout} credits."))
             SafeBeep(880, 120)
         Else
@@ -625,7 +700,9 @@ Module Program
             If stats.CurrentStreak >= 2 Then
                 WithColor(ConsoleColor.Cyan, Sub() Console.WriteLine($"Win streak: {stats.CurrentStreak} in a row!"))
             End If
+            If stats.CurrentStreak >= 5 Then UnlockAchievement(stats, "streak_master")
             RecordTopWin(stats, payout)
+            UnlockAchievement(stats, "first_win")
         Else
             stats.CurrentStreak = 0
         End If
